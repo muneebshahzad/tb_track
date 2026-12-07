@@ -153,7 +153,7 @@ class ShipkartexTests(unittest.TestCase):
         self.assertIn("id='hourly_peak_refresh'", main_source)
         self.assertIn("{'shopify': orders, 'daraz': daraz_state}", main_source)
         self.assertIn("def replace_shopify_order_cache(", main_source)
-        self.assertIn("SHOPIFY_MIN_EXPECTED_ORDERS", main_source)
+        self.assertIn("math.ceil(len(all_orders) * 0.8)", main_source)
         self.assertIn("if refreshed_count < minimum_safe_count", main_source)
         self.assertIn("Shopify pagination failed after", main_source)
         self.assertIn("Shopify refresh skipped", main_source)

@@ -1139,8 +1139,7 @@ def replace_shopify_order_cache(refreshed_orders, source='refresh'):
     with order_details_lock:
         previous_count = len(order_details)
         refreshed_count = len(refreshed_orders)
-        configured_floor = max(1, int(os.getenv('SHOPIFY_MIN_EXPECTED_ORDERS', '50')))
-        minimum_safe_count = max(configured_floor, int(previous_count * 0.8))
+        minimum_safe_count = max(1, int(previous_count * 0.8)) if previous_count else 1
         if refreshed_count < minimum_safe_count:
             raise RuntimeError(
                 f'{source} returned only {refreshed_count} Shopify orders; expected at least '
@@ -1202,7 +1201,7 @@ async def getShopifyOrders(force_status=None):
         if not isinstance(r, Exception) and r:
             result.append(r)
 
-    minimum_safe_count = max(1, int(os.getenv('SHOPIFY_MIN_EXPECTED_ORDERS', '50')))
+    minimum_safe_count = max(1, math.ceil(len(all_orders) * 0.8))
     if len(result) < minimum_safe_count:
         raise RuntimeError(
             f'Shopify refresh processed only {len(result)} of {len(all_orders)} orders; '

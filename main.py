@@ -1335,7 +1335,7 @@ def refresh_data():
         return jsonify({'message': 'Data refreshed successfully', 'count': refreshed_count, 'daraz_count': len(daraz_orders)})
     except Exception as e:
         print(f"Error refreshing data: {e}")
-        return jsonify({'message': 'Failed to refresh data'}), 500
+        return jsonify({'message': 'Failed to refresh data', 'error': str(e)}), 500
 
 
 @app.route('/shopify/protected-data/status')

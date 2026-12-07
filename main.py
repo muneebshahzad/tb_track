@@ -1194,12 +1194,20 @@ async def getShopifyOrders(force_status=None):
     results = await asyncio.gather(*tasks, return_exceptions=True)
     processing_errors = [result for result in results if isinstance(result, Exception)]
     if processing_errors:
-        raise RuntimeError(
-            f'Shopify refresh could not process {len(processing_errors)} of {len(all_orders)} orders; '
-            'the existing cache was preserved'
-        ) from processing_errors[0]
+        print(
+            f'Shopify refresh skipped {len(processing_errors)} of {len(all_orders)} orders that could not be processed: '
+            f'{processing_errors[0]}'
+        )
     for r in results:
-        result.append(r)
+        if not isinstance(r, Exception) and r:
+            result.append(r)
+
+    minimum_safe_count = max(1, int(os.getenv('SHOPIFY_MIN_EXPECTED_ORDERS', '50')))
+    if len(result) < minimum_safe_count:
+        raise RuntimeError(
+            f'Shopify refresh processed only {len(result)} of {len(all_orders)} orders; '
+            f'expected at least {minimum_safe_count}; the existing cache was preserved'
+        )
 
     try:
         result = enrich_orders_with_protected_customer_data(result)

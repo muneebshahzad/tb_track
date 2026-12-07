@@ -43,6 +43,7 @@ from werkzeug.security import check_password_hash, generate_password_hash
 from token_manager import get_access_token, save_tokens
 from campaigns import campaigns_bp, init_campaign_dirs
 from whatsapp import send_order_confirmation, whatsapp_bp
+from abandoned import abandoned_bp, get_abandoned_summary_safe
 from shopify_protected_data import (
     clear_offline_token_state,
     create_oauth_state,
@@ -107,6 +108,7 @@ app.secret_key = os.getenv('APP_SECRET_KEY', 'default_secret_key')
 init_campaign_dirs()
 app.register_blueprint(campaigns_bp)
 app.register_blueprint(whatsapp_bp)
+app.register_blueprint(abandoned_bp)
 
 EMPLOYEE_PORTAL_PASSWORD = os.getenv('EMPLOYEE_PORTAL_PASSWORD', '@@@t')
 EMPLOYEE_PORTAL_SESSION_KEY = 'employee_portal_authenticated'
@@ -1242,6 +1244,7 @@ def tracking():
         order_details=order_details,
         darazOrders=daraz_orders,
         employee_approvals=build_employee_approval_items(),
+        abandoned_summary=get_abandoned_summary_safe(),
     )
 
 
@@ -1254,6 +1257,7 @@ def build_admin_mobile_sections():
         {'id': 'scanner', 'label': 'Scanner', 'icon': '🔍', 'src': '/employee_portal'},
         {'id': 'employee-orders', 'label': 'Orders', 'icon': '🧾', 'src': '/employee_portal/orders'},
         {'id': 'pending', 'label': 'Pending', 'icon': '📋', 'src': '/pending?embedded=1'},
+        {'id': 'abandoned', 'label': 'Abandoned', 'icon': '🛒', 'src': '/abandoned?embedded=1'},
         {'id': 'undelivered', 'label': 'Undelivered', 'icon': '🚚', 'src': '/?embedded=1&preset=undelivered'},
     ]
 

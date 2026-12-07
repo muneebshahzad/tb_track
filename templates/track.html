@@ -13,6 +13,14 @@
   .stat-pkr { font-size: 9px; font-weight: 600; color: #b0b2be; font-family: 'DM Mono', monospace; margin-top: 1px; white-space: nowrap; }
   .stat-lbl { font-size: 10px; color: #8a8b96; font-weight: 500; white-space: nowrap; }
   .stat-div  { width: 1px; background: #e3e6f0; margin: 8px 0; flex-shrink: 0; }
+  .abandoned-link-card { margin:10px 14px 0;max-width:960px;display:grid;grid-template-columns:1fr auto;gap:12px;align-items:center;padding:14px 16px;background:#fff;border:1.5px solid #e3e6f0;border-radius:12px;text-decoration:none;color:inherit;box-shadow:0 1px 4px rgba(0,0,0,.04); }
+  .abandoned-link-card:hover { border-color:#4e73df;box-shadow:0 4px 18px rgba(78,115,223,.12); }
+  .abandoned-card-title { font-size:13px;font-weight:800;color:#2d2e36;margin-bottom:4px; }
+  .abandoned-card-copy { font-size:11px;color:#858796; }
+  .abandoned-card-stats { display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end; }
+  .abandoned-card-stat { min-width:104px;padding:8px 12px;border-radius:10px;background:#f8f9fc;border:1px solid #e3e6f0;text-align:right; }
+  .abandoned-card-value { display:block;font-family:'DM Mono',monospace;font-size:17px;font-weight:800;color:#e0a800;line-height:1; }
+  .abandoned-card-label { display:block;font-size:10px;color:#858796;margin-top:4px;font-weight:700;text-transform:uppercase;letter-spacing:.04em; }
 
   /* ── Bulk bar ── */
   .bulk-bar { display: none; background: #2d2e36; color: #fff; padding: 9px 14px; align-items: center; gap: 8px; flex-wrap: wrap; border-bottom: 1px solid #1a1b20; flex-shrink: 0; }
@@ -239,6 +247,20 @@
 
   <!-- Stats strip -->
   <div class="stats-strip" id="statsStrip"></div>
+
+  <a class="abandoned-link-card" href="/abandoned{% if embedded_mode %}?embedded=1{% endif %}">
+    <div>
+      <div class="abandoned-card-title">Abandoned checkouts</div>
+      {% if abandoned_summary and abandoned_summary.not_viewed %}
+      <div class="abandoned-card-copy" style="color:#b64b31;font-weight:800;">{{ abandoned_summary.not_viewed }} new checkout{% if abandoned_summary.not_viewed != 1 %}s{% endif %} · Latest {{ abandoned_summary.newest_unviewed_age }}</div>
+      {% else %}<div class="abandoned-card-copy">No new abandoned checkouts waiting for review.</div>{% endif %}
+      {% if abandoned_summary and abandoned_summary.error %}<div class="abandoned-card-copy" style="color:#e74a3b;margin-top:4px;">Could not load live abandoned checkout data.</div>{% endif %}
+    </div>
+    <div class="abandoned-card-stats">
+      <div class="abandoned-card-stat"><span class="abandoned-card-value">{{ (abandoned_summary.last_7_days if abandoned_summary else 0)|format_number }}</span><span class="abandoned-card-label">Last 7 days</span></div>
+      <div class="abandoned-card-stat"><span class="abandoned-card-value">{{ (abandoned_summary.not_viewed if abandoned_summary else 0)|format_number }}</span><span class="abandoned-card-label">New</span></div>
+    </div>
+  </a>
 
   <div id="shipperAdviceMount" style="padding:10px 14px 0;display:none;max-width:960px;">
     <div class="shipper-advice-card collapsed" id="shipperAdviceCard">

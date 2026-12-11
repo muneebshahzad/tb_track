@@ -3491,6 +3491,7 @@ def build_exhibition_invoice_payload(order: dict) -> dict:
         'discount': money_format(order.get('discount')),
         'delivery_method': order.get('delivery_method') or '',
         'delivery_address': order.get('delivery_address') or '',
+        'delivery_city': order.get('delivery_city') or '',
         'delivery_charges': money_format(order.get('delivery_charges')),
         'total_amount': money_format(total_amount),
         'paid_amount': money_format(paid_amount),
@@ -3532,6 +3533,8 @@ def build_exhibition_plain_receipt(invoice: dict) -> str:
     ])
     if invoice.get('delivery_address'):
         lines.append(f"Address: {invoice['delivery_address']}")
+    if invoice.get('delivery_city'):
+        lines.append(f"City: {invoice['delivery_city']}")
     lines.extend([
         f"Delivery Charges: {invoice.get('delivery_charges', '')}",
         '-' * 32,
@@ -3567,8 +3570,11 @@ def normalize_exhibition_order_payload(payload: dict):
         return None, ('Add at least one product to the order.', 400)
     delivery_method = payload.get('delivery_method') if payload.get('delivery_method') in EXHIBITION_DELIVERY_METHODS else 'Pickup from Expo'
     delivery_address = str(payload.get('delivery_address') or '').strip()
+    delivery_city = str(payload.get('delivery_city') or '').strip()
     if delivery_method == 'Home Delivery' and not delivery_address:
         return None, ('Delivery address is required for home delivery.', 400)
+    if delivery_method == 'Home Delivery' and not delivery_city:
+        return None, ('Delivery city is required for home delivery.', 400)
     payment_method = payload.get('payment_method') if payload.get('payment_method') in EXHIBITION_PAYMENT_METHODS else 'Cash'
     payment_split = payload.get('payment_split') if payload.get('payment_split') in EXHIBITION_PAYMENT_SPLITS else '100% Paid'
     amounts = calculate_exhibition_multi_item_amounts(
@@ -3598,6 +3604,7 @@ def normalize_exhibition_order_payload(payload: dict):
         'discount': amounts['discount'],
         'delivery_method': delivery_method,
         'delivery_address': delivery_address if delivery_method == 'Home Delivery' else '',
+        'delivery_city': delivery_city if delivery_method == 'Home Delivery' else '',
         'delivery_charges': amounts['delivery_charges'],
         'payment_method': payment_method,
         'payment_split': payment_split,
@@ -3704,7 +3711,7 @@ def create_shopify_customer_for_exhibition_order(order: dict, first_name: str, l
             'first_name': first_name,
             'last_name': last_name or '',
             'address1': order.get('delivery_address') or '',
-            'city': 'Pakistan',
+            'city': order.get('delivery_city') or '',
             'country': 'Pakistan',
         }
         if phone:
@@ -3781,6 +3788,8 @@ def push_exhibition_order_to_shopify(order: dict) -> dict:
             raise ValueError('Customer phone is required for home delivery orders.')
         if not (order.get('delivery_address') or '').strip():
             raise ValueError('Delivery address is required for home delivery orders.')
+        if not (order.get('delivery_city') or '').strip():
+            raise ValueError('Delivery city is required for home delivery orders.')
 
     name_parts = customer_name.split()
     first_name = name_parts[0]
@@ -3807,7 +3816,7 @@ def push_exhibition_order_to_shopify(order: dict) -> dict:
         'first_name': first_name,
         'last_name': last_name or '',
         'address1': order.get('delivery_address') or order.get('delivery_method') or 'Pickup from Expo',
-        'city': 'Pakistan',
+        'city': order.get('delivery_city') or order.get('exhibition_location') or '',
         'country': 'Pakistan',
     }
     if phone:
@@ -3823,6 +3832,8 @@ def push_exhibition_order_to_shopify(order: dict) -> dict:
     ]
     if order.get('delivery_address'):
         note_lines.append(f"Delivery address: {order.get('delivery_address')}")
+    if order.get('delivery_city'):
+        note_lines.append(f"Delivery city: {order.get('delivery_city')}")
 
     total_amount = money_decimal(order.get('total_amount'))
     paid_amount = money_decimal(order.get('paid_amount'))

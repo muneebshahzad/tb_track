@@ -104,6 +104,7 @@
           </td>
         </tr>
         {% if invoice.delivery_address %}<tr><td>Address</td><td class="right">{{ invoice.delivery_address }}</td></tr>{% endif %}
+        {% if invoice.delivery_city %}<tr><td>City</td><td class="right">{{ invoice.delivery_city }}</td></tr>{% endif %}
       </table>
 
       <div class="dash"></div>

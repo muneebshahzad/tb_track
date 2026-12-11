@@ -160,6 +160,10 @@
             <label class="ex-label" for="deliveryAddress">Delivery Address</label>
             <textarea class="ex-textarea" id="deliveryAddress" placeholder="Required for home delivery"></textarea>
           </div>
+          <div class="ex-field" id="deliveryCityWrap" style="display:none;">
+            <label class="ex-label" for="deliveryCity">Delivery City</label>
+            <input class="ex-input" id="deliveryCity" placeholder="Required for home delivery">
+          </div>
           <div class="ex-field">
             <label class="ex-label" for="paymentMethod">Payment Method</label>
             <select class="ex-select" id="paymentMethod">
@@ -457,6 +461,7 @@ function startEditOrder(orderId) {
   document.getElementById('deliveryMethod').value = order.delivery_method || 'Pickup from Expo';
   document.getElementById('deliveryCharges').value = Math.round(Number(order.delivery_charges || 0));
   document.getElementById('deliveryAddress').value = order.delivery_address || '';
+  document.getElementById('deliveryCity').value = order.delivery_city || '';
   document.getElementById('paymentMethod').value = order.payment_method || 'Cash';
   document.getElementById('paymentSplit').value = order.payment_split || '100% Paid';
   document.getElementById('customPaidAmount').value = Math.round(Number(order.custom_paid_amount || order.paid_amount || 0));
@@ -502,15 +507,19 @@ function updateTotals() {
   const method = document.getElementById('deliveryMethod').value;
   const deliveryInput = document.getElementById('deliveryCharges');
   const addressInput = document.getElementById('deliveryAddress');
+  const cityInput = document.getElementById('deliveryCity');
   if (pickupMethods.has(method)) {
     deliveryInput.value = 0;
     deliveryInput.disabled = true;
     addressInput.value = '';
+    cityInput.value = '';
   } else {
     deliveryInput.disabled = false;
   }
   document.getElementById('deliveryAddressWrap').style.display = method === 'Home Delivery' ? 'flex' : 'none';
+  document.getElementById('deliveryCityWrap').style.display = method === 'Home Delivery' ? 'flex' : 'none';
   addressInput.required = method === 'Home Delivery';
+  cityInput.required = method === 'Home Delivery';
   const delivery = pickupMethods.has(method) ? 0 : Number(deliveryInput.value || 0);
   const total = Math.max(subtotal - discount + delivery, 0);
   const split = document.getElementById('paymentSplit').value;
@@ -552,6 +561,7 @@ document.getElementById('orderForm').addEventListener('submit', async event => {
     discount: document.getElementById('discount').value,
     delivery_method: document.getElementById('deliveryMethod').value,
     delivery_address: document.getElementById('deliveryAddress').value.trim(),
+    delivery_city: document.getElementById('deliveryCity').value.trim(),
     delivery_charges: document.getElementById('deliveryCharges').value,
     payment_method: document.getElementById('paymentMethod').value,
     payment_split: document.getElementById('paymentSplit').value,

@@ -3437,12 +3437,23 @@ def make_exhibition_order_number():
     return f"EXH-{dt.datetime.now().strftime('%y%m%d%H%M%S')}-{os.urandom(2).hex().upper()}"
 
 
+def format_exhibition_invoice_time(value) -> str:
+    if not value:
+        return ''
+    parsed = value
+    if not isinstance(parsed, dt.datetime):
+        try:
+            parsed = dt.datetime.fromisoformat(str(value).replace('Z', '+00:00'))
+        except (TypeError, ValueError):
+            return str(value)
+    if parsed.tzinfo is None:
+        parsed = parsed.replace(tzinfo=dt.timezone.utc)
+    return parsed.astimezone(KARACHI_TZ).strftime('%d %b %Y %I:%M %p PKT')
+
+
 def build_exhibition_invoice_payload(order: dict) -> dict:
     created_at = order.get('created_at')
-    if hasattr(created_at, 'strftime'):
-        created_display = created_at.strftime('%d %b %Y %I:%M %p')
-    else:
-        created_display = str(created_at or '')
+    created_display = format_exhibition_invoice_time(created_at)
     total_amount = money_decimal(order.get('total_amount'))
     paid_amount = money_decimal(order.get('paid_amount'))
     items = order.get('items') if isinstance(order.get('items'), list) else []

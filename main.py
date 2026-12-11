@@ -3571,6 +3571,16 @@ def normalize_exhibition_order_payload(payload: dict):
     delivery_method = payload.get('delivery_method') if payload.get('delivery_method') in EXHIBITION_DELIVERY_METHODS else 'Pickup from Expo'
     delivery_address = str(payload.get('delivery_address') or '').strip()
     delivery_city = str(payload.get('delivery_city') or '').strip()
+    if delivery_method == 'Home Delivery' and not delivery_city and delivery_address:
+        address_parts = [part.strip() for part in delivery_address.split(',') if part.strip()]
+        trailing_part = address_parts[-1] if address_parts else ''
+        known_cities = {
+            'lahore', 'karachi', 'islamabad', 'rawalpindi', 'faisalabad', 'multan',
+            'peshawar', 'quetta', 'gujranwala', 'sialkot', 'hyderabad', 'bahawalpur',
+            'sargodha', 'gujrat', 'jhelum', 'abbottabad', 'sahiwal', 'okara',
+        }
+        if trailing_part.lower() in known_cities:
+            delivery_city = trailing_part
     if delivery_method == 'Home Delivery' and not delivery_address:
         return None, ('Delivery address is required for home delivery.', 400)
     if delivery_method == 'Home Delivery' and not delivery_city:

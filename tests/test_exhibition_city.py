@@ -11,9 +11,11 @@ class ExhibitionCityTests(unittest.TestCase):
         self.assertIn("delivery_city TEXT NOT NULL DEFAULT ''", db_source)
         self.assertIn('delivery_city: str = ""', db_source)
         self.assertIn("Delivery city is required for home delivery.", main_source)
+        self.assertIn("if trailing_part.lower() in known_cities:", main_source)
         self.assertIn("'city': order.get('delivery_city')", main_source)
         self.assertNotIn("'city': 'Pakistan'", main_source)
         self.assertIn('id="deliveryCity"', form)
+        self.assertNotIn('id="deliveryCityWrap" style="display:none;"', form)
         self.assertIn("delivery_city: document.getElementById('deliveryCity').value.trim()", form)
         self.assertIn("document.getElementById('deliveryCity').value = order.delivery_city || ''", form)
 

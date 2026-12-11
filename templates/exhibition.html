@@ -160,9 +160,9 @@
             <label class="ex-label" for="deliveryAddress">Delivery Address</label>
             <textarea class="ex-textarea" id="deliveryAddress" placeholder="Required for home delivery"></textarea>
           </div>
-          <div class="ex-field" id="deliveryCityWrap" style="display:none;">
+          <div class="ex-field" id="deliveryCityWrap">
             <label class="ex-label" for="deliveryCity">Delivery City</label>
-            <input class="ex-input" id="deliveryCity" placeholder="Required for home delivery">
+            <input class="ex-input" id="deliveryCity" placeholder="e.g. Lahore" autocomplete="address-level2">
           </div>
           <div class="ex-field">
             <label class="ex-label" for="paymentMethod">Payment Method</label>
@@ -517,7 +517,6 @@ function updateTotals() {
     deliveryInput.disabled = false;
   }
   document.getElementById('deliveryAddressWrap').style.display = method === 'Home Delivery' ? 'flex' : 'none';
-  document.getElementById('deliveryCityWrap').style.display = method === 'Home Delivery' ? 'flex' : 'none';
   addressInput.required = method === 'Home Delivery';
   cityInput.required = method === 'Home Delivery';
   const delivery = pickupMethods.has(method) ? 0 : Number(deliveryInput.value || 0);

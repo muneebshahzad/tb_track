@@ -80,15 +80,29 @@ async def fetch_tracking_snapshot(session, tracking_number):
     if cached and cached[1] > time.monotonic():
         return cached[0]
     config = configuration()
-    search_payload = {"phone": config["phone"], "search_value": digits}
-    # Gateway 5 is Trax. Other couriers booked through DigiDokaan live in the
-    # merchant-wide search and disappear behind the Trax-only gateway filter.
-    if digits.startswith("223"):
-        search_payload["gateway_id"] = config["gateway_id"]
-    search = await _post(session, "orders/search-courier-order", search_payload)
-    rows = search.get("data") if isinstance(search.get("data"), list) else []
+    displayed = str(tracking_number or "").strip()
+    payloads = []
+    for search_value, gateway in (
+        (displayed, None), (digits, None),
+        (displayed, config["gateway_id"]), (digits, config["gateway_id"]),
+    ):
+        payload = {"phone": config["phone"], "search_value": search_value}
+        if gateway:
+            payload["gateway_id"] = gateway
+        if payload not in payloads:
+            payloads.append(payload)
+    results = await asyncio.gather(*(
+        _post(session, "orders/search-courier-order", payload) for payload in payloads
+    ), return_exceptions=True)
+    rows = []
+    for search in results:
+        if isinstance(search, dict) and isinstance(search.get("data"), list):
+            rows.extend(search["data"])
     wanted = re.sub(r"\W", "", str(tracking_number or "")).casefold()
-    row = next((item for item in rows if re.sub(r"\W", "", str(item.get("tracking_no") or "")).casefold() == wanted), rows[0] if rows else {})
+    row = next((item for item in rows if (
+        re.sub(r"\W", "", str(item.get("tracking_no") or "")).casefold() == wanted
+        or re.sub(r"\D", "", str(item.get("tracking_no") or "")) == digits
+    )), rows[0] if rows else {})
     fallback = str(row.get("courier_status") or row.get("status") or "").strip()
     history = []
     order_id = str(row.get("order_id") or "").strip()

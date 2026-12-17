@@ -32,11 +32,6 @@ def is_digidokaan_shipment(value, company="", url=""):
     raw = re.sub(r"[^A-Z0-9]", "", str(value or "").upper())
     label = re.sub(r"[^a-z]", "", str(company or "").casefold())
     host = str(url or "").casefold()
-    # DigiDokaan is the booking/payment aggregator, but it can create an
-    # underlying Leopards shipment. LE-prefixed CNs must be tracked directly
-    # with Leopards even when Shopify labels the fulfillment DigiDokaan.
-    if raw.startswith("LE"):
-        return False
     return (
         label in {"digidokaan", "digidokan", "trax"}
         or "digidokaan" in host
@@ -85,11 +80,15 @@ async def fetch_tracking_snapshot(session, tracking_number):
     if cached and cached[1] > time.monotonic():
         return cached[0]
     config = configuration()
-    search = await _post(session, "orders/search-courier-order", {
-        "phone": config["phone"], "search_value": digits, "gateway_id": config["gateway_id"],
-    })
+    search_payload = {"phone": config["phone"], "search_value": str(tracking_number or "").strip()}
+    # Gateway 5 is Trax. Other couriers booked through DigiDokaan live in the
+    # merchant-wide search and disappear behind the Trax-only gateway filter.
+    if digits.startswith("223"):
+        search_payload["gateway_id"] = config["gateway_id"]
+    search = await _post(session, "orders/search-courier-order", search_payload)
     rows = search.get("data") if isinstance(search.get("data"), list) else []
-    row = next((item for item in rows if str(item.get("tracking_no") or "").strip() == digits), rows[0] if rows else {})
+    wanted = re.sub(r"\W", "", str(tracking_number or "")).casefold()
+    row = next((item for item in rows if re.sub(r"\W", "", str(item.get("tracking_no") or "")).casefold() == wanted), rows[0] if rows else {})
     fallback = str(row.get("courier_status") or row.get("status") or "").strip()
     history = []
     order_id = str(row.get("order_id") or "").strip()

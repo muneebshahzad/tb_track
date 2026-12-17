@@ -21,6 +21,9 @@ from flask import Flask
 import shopify
 import requests
 from shipkartex import shipkartex
+from digidokaan import fetch_payment_records as fetch_digidokaan_payment_records
+from digidokaan import fetch_tracking_snapshot as fetch_digidokaan_tracking_snapshot
+from digidokaan import is_digidokaan_shipment
 import json
 from difflib import SequenceMatcher
 from urllib.parse import quote, urlparse
@@ -689,7 +692,17 @@ def process_line_item(line_item, fulfillments, tracking_cache, billing):
                 tracking_urls = getattr(fulfillment, 'tracking_urls', None) or []
                 tracking_url = getattr(fulfillment, 'tracking_url', None) or (tracking_urls[0] if tracking_urls else '')
                 packet = tracking_cache.get(tracking_number)
-                parsed = parse_leopards_status(packet, tracking_number)
+                digi = is_digidokaan_shipment(
+                    tracking_number, getattr(fulfillment, 'tracking_company', ''), tracking_url
+                )
+                if digi:
+                    parsed = {
+                        'tracking_number': tracking_number,
+                        'status': (packet or {}).get('_digidokaan_status') or 'Booked',
+                        'name': None, 'address': None, 'city': None, 'phone': None,
+                    }
+                else:
+                    parsed = parse_leopards_status(packet, tracking_number)
                 shipkartex_cn = shipkartex.identify(fulfillment)
                 if shipkartex_cn:
                     parsed['status'] = 'Booked'
@@ -699,7 +712,7 @@ def process_line_item(line_item, fulfillments, tracking_cache, billing):
                     'tracking_number': tracking_number,
                     'tracking_url': tracking_url,
                     'tracking_company': getattr(fulfillment, 'tracking_company', ''),
-                    'courier': 'Shipkartex' if shipkartex_cn else 'Leopards',
+                    'courier': 'Shipkartex' if shipkartex_cn else ('DigiDokaan' if digi else 'Leopards'),
                     'shipkartex_tracking_number': shipkartex_cn,
                     'status':   parsed['status'],
                     'quantity': item.quantity,
@@ -1161,13 +1174,20 @@ async def getShopifyOrders(force_status=None):
         return []
 
     all_tracking_numbers = []
+    digidokaan_tracking_numbers = []
     for order in all_orders:
         for fulfillment in order.fulfillments:
             if fulfillment.status == "cancelled":
                 continue
             tn = fulfillment.tracking_number
-            if tn and not shipkartex.identify(fulfillment) and tn not in all_tracking_numbers:
-                all_tracking_numbers.append(tn)
+            tracking_urls = getattr(fulfillment, 'tracking_urls', None) or []
+            tracking_url = getattr(fulfillment, 'tracking_url', None) or (tracking_urls[0] if tracking_urls else '')
+            if tn and not shipkartex.identify(fulfillment):
+                target = digidokaan_tracking_numbers if is_digidokaan_shipment(
+                    tn, getattr(fulfillment, 'tracking_company', ''), tracking_url
+                ) else all_tracking_numbers
+                if tn not in target:
+                    target.append(tn)
 
     print(f"Found {len(all_tracking_numbers)} unique tracking numbers.")
 
@@ -1179,6 +1199,13 @@ async def getShopifyOrders(force_status=None):
             batch_result = await fetch_tracking_data_bulk(session, chunk)
             tracking_cache.update(batch_result)
             print(f"  Bulk call {idx+1}/{len(chunks)} — got {len(batch_result)} results")
+        if digidokaan_tracking_numbers:
+            snapshots = await asyncio.gather(*(
+                fetch_digidokaan_tracking_snapshot(session, cn) for cn in digidokaan_tracking_numbers
+            ), return_exceptions=True)
+            for cn, snapshot in zip(digidokaan_tracking_numbers, snapshots):
+                if isinstance(snapshot, dict) and snapshot.get('status'):
+                    tracking_cache[cn] = {'_digidokaan_status': snapshot['status']}
 
     print(f"Tracking cache built: {len(tracking_cache)} CNs resolved.")
 
@@ -1261,6 +1288,7 @@ def build_admin_mobile_sections():
         {'id': 'inbox', 'label': 'Inbox', 'icon': '💬', 'src': '/whatsapp/inbox?embedded=1'},
         {'id': 'payments', 'label': 'Payments', 'icon': '💰', 'src': '/payments?embedded=1'},
         {'id': 'shipkart-payments', 'label': 'ShipKart Pay', 'icon': '🚛', 'src': '/shipkart-payments?embedded=1'},
+        {'id': 'digidokaan-payments', 'label': 'DigiDokaan Pay', 'icon': '💳', 'src': '/digidokaan-payments?embedded=1'},
         {'id': 'scanner', 'label': 'Scanner', 'icon': '🔍', 'src': '/employee_portal'},
         {'id': 'employee-orders', 'label': 'Orders', 'icon': '🧾', 'src': '/employee_portal/orders'},
         {'id': 'pending', 'label': 'Pending', 'icon': '📋', 'src': '/pending?embedded=1'},
@@ -1416,15 +1444,19 @@ def refresh_tracking_only():
 
     final_states = {"RETURNED TO SHIPPER", "Delivered", "Refused by consignee"}
 
+    digidokaan_match = globals().get('is_digidokaan_shipment', lambda *_args: False)
     shipkartex_updated = shipkartex.refresh(order_details)
     active_cns = []
+    digi_cns = []
     for order in order_details:
         for item in order.get('line_items', []):
             cn = item.get('tracking_number')
-            if cn and cn != 'N/A' and item.get('courier') != 'Shipkartex' and item.get('status') not in final_states and cn not in active_cns:
-                active_cns.append(cn)
+            if cn and cn != 'N/A' and item.get('courier') != 'Shipkartex' and item.get('status') not in final_states:
+                target = digi_cns if digidokaan_match(cn, item.get('tracking_company'), item.get('tracking_url')) else active_cns
+                if cn not in target:
+                    target.append(cn)
 
-    if not active_cns:
+    if not active_cns and not digi_cns:
         return jsonify({'updated': shipkartex_updated})
 
     ssl_context = ssl.create_default_context()
@@ -1437,6 +1469,16 @@ def refresh_tracking_only():
 
     chunks = [active_cns[i:i+50] for i in range(0, len(active_cns), 50)]
     tracking_cache = {}
+
+    if digi_cns:
+        async def refresh_digi():
+            async with aiohttp.ClientSession() as client:
+                return await asyncio.gather(*(
+                    fetch_digidokaan_tracking_snapshot(client, cn) for cn in digi_cns
+                ), return_exceptions=True)
+        for cn, snapshot in zip(digi_cns, asyncio.run(refresh_digi())):
+            if isinstance(snapshot, dict) and snapshot.get('status'):
+                tracking_cache[cn] = {'_digidokaan_status': snapshot['status']}
 
     for chunk in chunks:
         joined = ','.join(chunk)
@@ -1459,7 +1501,9 @@ def refresh_tracking_only():
         for item in order.get('line_items', []):
             cn = item.get('tracking_number')
             if cn and item.get('courier') != 'Shipkartex' and item.get('status') not in final_states and cn in tracking_cache:
-                parsed = parse_leopards_status(tracking_cache[cn], cn)
+                packet = tracking_cache[cn]
+                parsed = ({'status': packet['_digidokaan_status']}
+                          if packet.get('_digidokaan_status') else parse_leopards_status(packet, cn))
                 item['status'] = parsed['status']
                 order['status'] = parsed['status']
                 updated += 1
@@ -4936,6 +4980,24 @@ def shipkart_payments_page():
     return render_template('shipkart_payments.html')
 
 
+@app.route('/digidokaan-payments')
+def digidokaan_payments_page():
+    return render_template('digidokaan_payments.html')
+
+
+@app.route('/api/digidokaan/payments')
+def digidokaan_payments_api():
+    force = request.args.get('refresh') == '1'
+    async def load():
+        async with aiohttp.ClientSession() as client:
+            return await fetch_digidokaan_payment_records(client, force=force)
+    try:
+        return jsonify({'status': 1, 'data': asyncio.run(load())})
+    except Exception as error:
+        app.logger.exception('Could not load DigiDokaan payments')
+        return jsonify({'status': 0, 'error': str(error)}), 502
+
+
 @app.route('/attendance/login', methods=['GET', 'POST'])
 def attendance_login_page():
     next_url = request.values.get('next') or url_for('attendance_page')
@@ -6141,6 +6203,24 @@ def leopards_tracking_detail(tracking_number):
 
     stored_item = next((item for order in order_details for item in order.get('line_items', [])
                         if str(item.get('tracking_number')) == tracking_number), {})
+    digidokaan_match = globals().get('is_digidokaan_shipment', lambda *_args: False)
+    if digidokaan_match(
+        tracking_number, stored_item.get('tracking_company'), stored_item.get('tracking_url')
+    ):
+        async def load_digi():
+            async with aiohttp.ClientSession() as client:
+                return await fetch_digidokaan_tracking_snapshot(client, tracking_number)
+        try:
+            snapshot = asyncio.run(load_digi())
+            history = list(reversed(snapshot.get('history') or []))
+            parsed = dict(stored_item, status=snapshot.get('status') or 'Tracking unavailable')
+            return render_template('tracking_detail.html', courier='DigiDokaan',
+                                   tracking_number=tracking_number, packet=None, parsed=parsed,
+                                   history=history, error='' if snapshot.get('status') else 'No DigiDokaan tracking history found.')
+        except Exception as error:
+            return render_template('tracking_detail.html', courier='DigiDokaan', tracking_number=tracking_number,
+                                   packet=None, parsed=None, history=[],
+                                   error=f'DigiDokaan tracking is temporarily unavailable: {error}'), 502
     cn = shipkartex.identify(dict(stored_item, tracking_number=tracking_number))
     if cn:
         try:
@@ -6213,7 +6293,8 @@ def leopards_active_cns():
     for order in order_details:
         for item in order.get('line_items', []):
             cn = item.get('tracking_number', '')
-            if cn and cn != 'N/A' and cn not in seen and item.get('courier') != 'Shipkartex':
+            if (cn and cn != 'N/A' and cn not in seen and item.get('courier') != 'Shipkartex'
+                    and not is_digidokaan_shipment(cn, item.get('tracking_company'), item.get('tracking_url'))):
                 seen.add(cn)
                 cn_numbers.append(cn)
                 order_map.append({
@@ -6278,6 +6359,7 @@ def background_refresh():
             for item in order.get('line_items', [])
             if item.get('tracking_number') and item['tracking_number'] != 'N/A'
             and item.get('courier') != 'Shipkartex' and item.get('status') not in final_states
+            and not is_digidokaan_shipment(item.get('tracking_number'), item.get('tracking_company'), item.get('tracking_url'))
         ]
         active_cns = list(dict.fromkeys(active_cns))  # deduplicate preserving order
 

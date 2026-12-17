@@ -29,8 +29,14 @@ def configuration():
 
 def is_digidokaan_shipment(value, company="", url=""):
     digits = re.sub(r"\D", "", str(value or ""))
+    raw = re.sub(r"[^A-Z0-9]", "", str(value or "").upper())
     label = re.sub(r"[^a-z]", "", str(company or "").casefold())
     host = str(url or "").casefold()
+    # DigiDokaan is the booking/payment aggregator, but it can create an
+    # underlying Leopards shipment. LE-prefixed CNs must be tracked directly
+    # with Leopards even when Shopify labels the fulfillment DigiDokaan.
+    if raw.startswith("LE"):
+        return False
     return (
         label in {"digidokaan", "digidokan", "trax"}
         or "digidokaan" in host

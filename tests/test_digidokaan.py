@@ -13,6 +13,9 @@ class DigiDokaanIdentificationTests(unittest.TestCase):
     def test_does_not_steal_leopards_cn(self):
         self.assertFalse(is_digidokaan_shipment("LE7545162317", "Leopards Courier"))
 
+    def test_digidokaan_booked_leopards_cn_still_uses_leopards(self):
+        self.assertFalse(is_digidokaan_shipment("LE7550910427", "DigiDokaan"))
+
     def test_does_not_treat_arbitrary_number_as_digidokaan(self):
         self.assertFalse(is_digidokaan_shipment("123456789"))
 

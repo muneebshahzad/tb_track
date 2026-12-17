@@ -82,9 +82,13 @@ async def fetch_tracking_snapshot(session, tracking_number):
     config = configuration()
     displayed = str(tracking_number or "").strip()
     payloads = []
+    gateway_candidates = [None, config["gateway_id"]]
+    if not digits.startswith("223"):
+        gateway_candidates.extend(str(value) for value in range(1, 9))
     for search_value, gateway in (
-        (displayed, None), (digits, None),
-        (displayed, config["gateway_id"]), (digits, config["gateway_id"]),
+        (search_value, gateway)
+        for gateway in dict.fromkeys(gateway_candidates)
+        for search_value in (displayed, digits)
     ):
         payload = {"phone": config["phone"], "search_value": search_value}
         if gateway:

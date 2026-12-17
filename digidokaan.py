@@ -80,7 +80,7 @@ async def fetch_tracking_snapshot(session, tracking_number):
     if cached and cached[1] > time.monotonic():
         return cached[0]
     config = configuration()
-    search_payload = {"phone": config["phone"], "search_value": str(tracking_number or "").strip()}
+    search_payload = {"phone": config["phone"], "search_value": digits}
     # Gateway 5 is Trax. Other couriers booked through DigiDokaan live in the
     # merchant-wide search and disappear behind the Trax-only gateway filter.
     if digits.startswith("223"):

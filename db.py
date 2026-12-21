@@ -591,6 +591,26 @@ def load_order_statuses() -> dict:
         return {}
 
 
+def load_order_status_records() -> dict:
+    """Return status metadata keyed by order/tracking key."""
+    try:
+        with get_conn() as conn:
+            with conn.cursor(cursor_factory=RealDictCursor) as cur:
+                cur.execute("SELECT key, status, updated_at FROM order_statuses")
+                _set_last_db_error("")
+                return {
+                    row['key']: {
+                        'status': row['status'],
+                        'updated_at': row['updated_at'],
+                    }
+                    for row in cur.fetchall()
+                }
+    except Exception as e:
+        _set_last_db_error(str(e))
+        print(f"DB status metadata load error: {e}")
+        return {}
+
+
 def upsert_order_status(key: str, status: str):
     try:
         with get_conn() as conn:

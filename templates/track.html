@@ -346,6 +346,7 @@
                 {{ approval.customer_name or 'No customer name' }}{% if approval.customer_city %} • {{ approval.customer_city }}{% endif %}
                 {% if approval.customer_phone %}<br>{{ approval.customer_phone }}{% endif %}
                 {% if approval.tracking_number and approval.tracking_number != 'N/A' %}<br>{{ approval.tracking_number }}{% endif %}
+                {% if approval.requested_at_display %}<br>Requested: {{ approval.requested_at_display }}{% endif %}
               </div>
             </div>
             <div class="approval-actions">

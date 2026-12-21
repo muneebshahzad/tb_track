@@ -9,6 +9,7 @@ from email.mime.text import MIMEText
 from flask import render_template, request, jsonify, redirect, url_for, session, send_from_directory, Response
 import datetime as dt
 from datetime import datetime
+from zoneinfo import ZoneInfo
 
 import lazop
 import os
@@ -89,6 +90,7 @@ from db import (
     list_exhibitions,
     list_product_costs,
     load_order_statuses,
+    load_order_status_records,
     set_app_setting,
     update_exhibition_order,
     update_exhibition_order_product_cost,
@@ -2114,6 +2116,7 @@ def build_pending_orders_mobile_data():
 def build_employee_approval_items():
     approvals = []
     statuses = load_order_statuses()
+    status_records = load_order_status_records()
     approval_statuses = {"Delivered in Lahore", "Cancelled by Employee"}
 
     for shopify_order in order_details:
@@ -2140,12 +2143,21 @@ def build_employee_approval_items():
                 or item.get('phone')
                 or ''
             )
+            requested_at = (status_records.get(key) or {}).get('updated_at')
+            if requested_at:
+                if requested_at.tzinfo is None:
+                    requested_at = requested_at.replace(tzinfo=dt.timezone.utc)
+                requested_at_display = requested_at.astimezone(ZoneInfo('Asia/Karachi')).strftime('%d %b %Y, %I:%M %p PKT')
+            else:
+                requested_at_display = ''
 
             approvals.append({
                 'shopify_id': shopify_order.get('id'),
                 'order_id': shopify_order.get('order_id'),
                 'tracking_number': tracking_number,
                 'requested_status': applied_status,
+                'requested_at': requested_at,
+                'requested_at_display': requested_at_display,
                 'item_title': item.get('product_title', ''),
                 'item_image': item.get('image_src', ''),
                 'quantity': item.get('quantity', 0),
@@ -2157,7 +2169,10 @@ def build_employee_approval_items():
                 'tags': shopify_order.get('tags', []),
             })
 
-    approvals.sort(key=lambda item: item.get('date', ''), reverse=True)
+    approvals.sort(
+        key=lambda item: item.get('requested_at') or datetime.min.replace(tzinfo=dt.timezone.utc),
+        reverse=True,
+    )
     return approvals
 
 

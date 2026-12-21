@@ -115,6 +115,11 @@ app.register_blueprint(abandoned_bp)
 
 EMPLOYEE_PORTAL_PASSWORD = os.getenv('EMPLOYEE_PORTAL_PASSWORD', '@@@t')
 EMPLOYEE_PORTAL_SESSION_KEY = 'employee_portal_authenticated'
+EMPLOYEE_PORTAL_CREDENTIAL_VERSION = hmac.new(
+    app.secret_key.encode('utf-8'),
+    EMPLOYEE_PORTAL_PASSWORD.encode('utf-8'),
+    hashlib.sha256,
+).hexdigest()
 ADMIN_PORTAL_PASSWORD = os.getenv('ADMIN_PORTAL_PASSWORD', 'security')
 ADMIN_PORTAL_SESSION_KEY = 'admin_portal_authenticated'
 SHOPIFY_OAUTH_STATE_SESSION_KEY = 'shopify_oauth_state'
@@ -2010,7 +2015,23 @@ def admin_portal_is_authenticated():
 
 
 def employee_portal_is_authenticated():
-    return bool(session.get(EMPLOYEE_PORTAL_SESSION_KEY) or session.get(ADMIN_PORTAL_SESSION_KEY))
+    stored_version = session.get(EMPLOYEE_PORTAL_SESSION_KEY)
+    return bool(
+        isinstance(stored_version, str)
+        and hmac.compare_digest(stored_version, EMPLOYEE_PORTAL_CREDENTIAL_VERSION)
+    )
+
+
+@app.after_request
+def secure_employee_portal_responses(response):
+    if request.path.startswith('/employee_portal'):
+        response.headers['Cache-Control'] = 'no-store, no-cache, must-revalidate, max-age=0, private'
+        response.headers['Pragma'] = 'no-cache'
+        response.headers['Expires'] = '0'
+        response.headers['Vary'] = 'Cookie'
+        if not employee_portal_is_authenticated():
+            response.headers['Clear-Site-Data'] = '"cache"'
+    return response
 
 
 def employee_portal_safe_next_url(candidate):
@@ -4438,8 +4459,9 @@ def employee_portal():
 
     if request.method == 'POST':
         submitted_password = (request.form.get('password') or '').strip()
-        if submitted_password == EMPLOYEE_PORTAL_PASSWORD:
-            session[EMPLOYEE_PORTAL_SESSION_KEY] = True
+        if hmac.compare_digest(submitted_password, EMPLOYEE_PORTAL_PASSWORD):
+            session.clear()
+            session[EMPLOYEE_PORTAL_SESSION_KEY] = EMPLOYEE_PORTAL_CREDENTIAL_VERSION
             return redirect(next_url)
         return render_template(
             'employee_portal.html',

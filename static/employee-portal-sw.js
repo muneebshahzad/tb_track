@@ -1,7 +1,5 @@
-const CACHE_NAME = 'tb-employee-portal-v1';
+const CACHE_NAME = 'tb-employee-portal-v2';
 const CORE_URLS = [
-  '/employee_portal',
-  '/employee_portal/orders',
   '/static/html5-qrcode.min.js',
   '/static/employee-portal-icon.svg'
 ];
@@ -24,6 +22,15 @@ self.addEventListener('activate', (event) => {
 
 self.addEventListener('fetch', (event) => {
   if (event.request.method !== 'GET') return;
+  const url = new URL(event.request.url);
+
+  // Employee pages and APIs must always come from the server so a rotated
+  // credential immediately revokes open and previously authenticated tabs.
+  if (url.pathname.startsWith('/employee_portal')) {
+    event.respondWith(fetch(event.request, { cache: 'no-store' }));
+    return;
+  }
+
   event.respondWith(
     fetch(event.request)
       .then((response) => {
@@ -31,6 +38,6 @@ self.addEventListener('fetch', (event) => {
         caches.open(CACHE_NAME).then((cache) => cache.put(event.request, cloned)).catch(() => null);
         return response;
       })
-      .catch(() => caches.match(event.request).then((cached) => cached || caches.match('/employee_portal')))
+      .catch(() => caches.match(event.request))
   );
 });

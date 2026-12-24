@@ -680,7 +680,11 @@ def parse_leopards_status(packet, tracking_number):
     }
 
 
-def process_line_item(line_item, fulfillments, tracking_cache, billing):
+def has_digidokaan_tag(tags):
+    return any(tag.strip().casefold() == 'digidokaan' for tag in tags)
+
+
+def process_line_item(line_item, fulfillments, tracking_cache, billing, order_tags=()):
     """Returns tracking/status data for a line item while keeping Shopify as the customer source."""
     if line_item.fulfillment_status is None and line_item.fulfillable_quantity == 0:
         return []
@@ -699,7 +703,7 @@ def process_line_item(line_item, fulfillments, tracking_cache, billing):
                 tracking_urls = getattr(fulfillment, 'tracking_urls', None) or []
                 tracking_url = getattr(fulfillment, 'tracking_url', None) or (tracking_urls[0] if tracking_urls else '')
                 packet = tracking_cache.get(tracking_number)
-                digi = is_digidokaan_shipment(
+                digi = has_digidokaan_tag(order_tags) or is_digidokaan_shipment(
                     tracking_number, getattr(fulfillment, 'tracking_company', ''), tracking_url
                 )
                 if digi:
@@ -710,7 +714,7 @@ def process_line_item(line_item, fulfillments, tracking_cache, billing):
                     }
                 else:
                     parsed = parse_leopards_status(packet, tracking_number)
-                shipkartex_cn = shipkartex.identify(fulfillment)
+                shipkartex_cn = None if digi else shipkartex.identify(fulfillment)
                 if shipkartex_cn:
                     parsed['status'] = 'Booked'
 
@@ -1001,7 +1005,9 @@ async def process_order(order, tracking_cache):
     image_src = "https://static.thenounproject.com/png/1578832-200.png"
 
     for line_item in order.line_items:
-        tracking_info_list = process_line_item(line_item, order.fulfillments, tracking_cache, billing)
+        tracking_info_list = process_line_item(
+            line_item, order.fulfillments, tracking_cache, billing, order_info['tags']
+        )
 
         if not tracking_info_list:
             continue
@@ -1183,16 +1189,18 @@ async def getShopifyOrders(force_status=None):
     all_tracking_numbers = []
     digidokaan_tracking_numbers = []
     for order in all_orders:
+        tagged_digidokaan = has_digidokaan_tag((order.tags or '').split(','))
         for fulfillment in order.fulfillments:
             if fulfillment.status == "cancelled":
                 continue
             tn = fulfillment.tracking_number
             tracking_urls = getattr(fulfillment, 'tracking_urls', None) or []
             tracking_url = getattr(fulfillment, 'tracking_url', None) or (tracking_urls[0] if tracking_urls else '')
-            if tn and not shipkartex.identify(fulfillment):
-                target = digidokaan_tracking_numbers if is_digidokaan_shipment(
-                    tn, getattr(fulfillment, 'tracking_company', ''), tracking_url
-                ) else all_tracking_numbers
+            digi = tagged_digidokaan or is_digidokaan_shipment(
+                tn, getattr(fulfillment, 'tracking_company', ''), tracking_url
+            )
+            if tn and (digi or not shipkartex.identify(fulfillment)):
+                target = digidokaan_tracking_numbers if digi else all_tracking_numbers
                 if tn not in target:
                     target.append(tn)
 
@@ -1458,8 +1466,11 @@ def refresh_tracking_only():
     for order in order_details:
         for item in order.get('line_items', []):
             cn = item.get('tracking_number')
-            if cn and cn != 'N/A' and item.get('courier') != 'Shipkartex' and item.get('status') not in final_states:
-                target = digi_cns if digidokaan_match(cn, item.get('tracking_company'), item.get('tracking_url')) else active_cns
+            digi = has_digidokaan_tag(order.get('tags') or []) or digidokaan_match(
+                cn, item.get('tracking_company'), item.get('tracking_url')
+            )
+            if cn and cn != 'N/A' and (digi or item.get('courier') != 'Shipkartex') and item.get('status') not in final_states:
+                target = digi_cns if digi else active_cns
                 if cn not in target:
                     target.append(cn)
 

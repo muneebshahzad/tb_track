@@ -182,7 +182,8 @@ class ShipkartexTests(unittest.TestCase):
             {'tracking_number': '1', 'courier': 'Shipkartex', 'status': 'Booked'},
             {'tracking_number': '2', 'courier': 'Leopards', 'status': 'Booked'},
         ]}], 'jsonify': lambda x: x, 'ssl': __import__('ssl'), 'os': os,
-                     'requests': requests, 'parse_leopards_status': lambda p, cn: {'status': 'In Transit'}}
+                     'requests': requests, 'parse_leopards_status': lambda p, cn: {'status': 'In Transit'},
+                     'has_digidokaan_tag': lambda tags: False}
         exec(compile(ast.Module(body=[function], type_ignores=[]), 'main.py', 'exec'), namespace)
         with patch.object(client, 'index', return_value={}), patch.object(client, 'history', return_value=[{'status': 'Delivered'}]), patch('requests.get') as get:
             get.return_value.json.return_value = {'status': 1, 'packet_list': [{'track_number': '2'}]}

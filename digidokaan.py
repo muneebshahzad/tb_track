@@ -5,9 +5,10 @@ import re
 import ssl
 import time
 from datetime import datetime
+from html import unescape
 
 import certifi
-from aiohttp import ClientTimeout
+from aiohttp import ClientError, ClientTimeout
 
 
 _SSL = ssl.create_default_context(cafile=certifi.where())
@@ -73,6 +74,53 @@ async def _post(session, path, payload, timeout=25):
 
 
 async def fetch_tracking_snapshot(session, tracking_number):
+    cn = str(tracking_number or "").strip().upper()
+    try:
+        result = await _fetch_seller_tracking_snapshot(session, cn)
+    except (RuntimeError, OSError, ValueError, asyncio.TimeoutError, ClientError):
+        result = {"status": None, "history": [], "source": "DigiDokaan"}
+    status = " ".join((result["status"] or "").casefold().split())
+    if status not in {"", "booked", "new booked", "order is booked", "consignment booked"}:
+        return result
+    if not re.fullmatch(r"[A-Z0-9]{8,25}", cn):
+        return result
+    cache_key = ("public", cn)
+    cached = _tracking_cache.get(cache_key)
+    if cached and cached[1] > time.monotonic():
+        return cached[0] or result
+    try:
+        async with session.get(
+            f"https://digidokaan.pk/tracking-detail/{cn}",
+            timeout=ClientTimeout(total=8), ssl=_SSL,
+        ) as response:
+            history = _public_tracking_history(await response.text()) if response.status == 200 else []
+    except (OSError, ValueError, asyncio.TimeoutError, ClientError):
+        history = []
+    snapshot = {"status": history[-1]["Status"], "history": history, "source": "DigiDokaan"} if history else None
+    _tracking_cache[cache_key] = (snapshot, time.monotonic() + 300)
+    return snapshot or result
+
+
+def _public_tracking_history(page):
+    table = re.search(r"<table\b[^>]*\btracking-table\b[^>]*>(.*?)</table>", page, re.I | re.S)
+    if not table:
+        return []
+    events = []
+    for row in re.findall(r"<tr\b[^>]*>(.*?)</tr>", table[1], re.I | re.S):
+        cells = re.findall(r"<td\b[^>]*>(.*?)</td>", row, re.I | re.S)
+        if len(cells) != 2:
+            continue
+        date, status = (" ".join(unescape(re.sub(r"<[^>]+>", " ", cell)).split()) for cell in cells)
+        try:
+            timestamp = datetime.strptime(date, "%d-%m-%Y %H:%M:%S")
+        except ValueError:
+            continue
+        if status:
+            events.append((timestamp, {"Status": status, "Activity_Date": date}))
+    return [event for _, event in sorted(events, key=lambda entry: entry[0])]
+
+
+async def _fetch_seller_tracking_snapshot(session, tracking_number):
     digits = re.sub(r"\D", "", str(tracking_number or ""))
     if not digits or not configuration():
         return {"status": None, "history": [], "source": ""}

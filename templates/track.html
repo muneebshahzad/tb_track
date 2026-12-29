@@ -257,7 +257,7 @@
       {% if abandoned_summary and abandoned_summary.error %}<div class="abandoned-card-copy" style="color:#e74a3b;margin-top:4px;">Could not load live abandoned checkout data.</div>{% endif %}
     </div>
     <div class="abandoned-card-stats">
-      <div class="abandoned-card-stat"><span class="abandoned-card-value">{{ (abandoned_summary.last_7_days if abandoned_summary else 0)|format_number }}</span><span class="abandoned-card-label">Last 7 days</span></div>
+      <div class="abandoned-card-stat"><span class="abandoned-card-value">{{ (abandoned_summary.last_30_days if abandoned_summary else 0)|format_number }}</span><span class="abandoned-card-label">last 30 days</span></div>
       <div class="abandoned-card-stat"><span class="abandoned-card-value">{{ (abandoned_summary.not_viewed if abandoned_summary else 0)|format_number }}</span><span class="abandoned-card-label">New</span></div>
     </div>
   </a>

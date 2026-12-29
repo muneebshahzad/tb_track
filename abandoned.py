@@ -188,7 +188,7 @@ async def fetch_shopify_paginated_rest(session, resource_path, params=None, root
             break
     return collected
 
-def get_abandoned_created_at_min(days=7):
+def get_abandoned_created_at_min(days=30):
     return (datetime.now() - timedelta(days=days)).replace(microsecond=0).isoformat()
 
 def as_dict(value):
@@ -280,7 +280,7 @@ def graphql_abandoned_checkout_to_rest(node):
         "presentment_currency": currency or subtotal_currency or "PKR",
     }
 
-def fetch_shopify_abandoned_checkouts_graphql(days=7):
+def fetch_shopify_abandoned_checkouts_graphql(days=30):
     token = get_graphql_token()
     endpoint = get_graphql_endpoint()
     if not token or not endpoint:
@@ -456,13 +456,13 @@ def relative_time_label(value):
     days = seconds // 86400
     return f"{days} day{'s' if days != 1 else ''} ago"
 
-async def fetch_shopify_abandoned_checkouts(days=7):
-    if days == 7 and abandoned_checkout_cache["rows"] is not None and abandoned_checkout_cache["expires_at"] > time.monotonic():
+async def fetch_shopify_abandoned_checkouts(days=30):
+    if days == 30 and abandoned_checkout_cache["rows"] is not None and abandoned_checkout_cache["expires_at"] > time.monotonic():
         return abandoned_checkout_cache["rows"]
     try:
         rows = fetch_shopify_abandoned_checkouts_graphql(days)
         if rows:
-            if days == 7:
+            if days == 30:
                 abandoned_checkout_cache["rows"] = rows
                 abandoned_checkout_cache["expires_at"] = time.monotonic() + 5 * 60
             return rows
@@ -486,7 +486,7 @@ async def fetch_shopify_abandoned_checkouts(days=7):
                 row = as_dict(row)
                 seen[str(row.get("id") or row.get("token") or row.get("cart_token"))] = row
     rows = list(seen.values())
-    if days == 7:
+    if days == 30:
         abandoned_checkout_cache["rows"] = rows
         abandoned_checkout_cache["expires_at"] = time.monotonic() + 5 * 60
     return rows
@@ -601,7 +601,7 @@ def shopify_customer_orders_admin_link(customer_id):
     query = quote(f'customer_id:"{customer_id}"', safe="")
     return f"https://admin.shopify.com/store/{shopify_admin_store_slug()}/orders?query={query}"
 
-async def build_abandoned_checkouts_data(days=7):
+async def build_abandoned_checkouts_data(days=30):
     checkouts, recovery_orders = await asyncio.gather(
         fetch_shopify_abandoned_checkouts(days),
         fetch_recent_shopify_orders_for_recovery(max(days, 30)),
@@ -703,7 +703,7 @@ async def build_abandoned_checkouts_data(days=7):
 
     rows = sorted(rows, key=lambda row: parse_date_timestamp(row.get("created_at")), reverse=True)
     summary = {
-        "last_7_days": len(rows),
+        "last_30_days": len(rows),
         "today": sum(1 for row in rows if row.get("is_today")),
         "recovered": sum(1 for row in rows if row.get("recovered")),
         "open": sum(1 for row in rows if not row.get("recovered")),
@@ -713,7 +713,7 @@ async def build_abandoned_checkouts_data(days=7):
     }
     return rows, summary
 
-async def build_abandoned_checkouts_summary(days=7):
+async def build_abandoned_checkouts_summary(days=30):
     checkouts = await fetch_shopify_abandoned_checkouts(days)
     viewed_tokens = load_abandoned_viewed_tokens()
     today = datetime.now().date()
@@ -723,7 +723,7 @@ async def build_abandoned_checkouts_summary(days=7):
     ]
     newest_unviewed = max(unviewed, key=lambda row: parse_date_timestamp(row.get("updated_at") or row.get("created_at")), default=None)
     return {
-        "last_7_days": len(checkouts),
+        "last_30_days": len(checkouts),
         "today": sum(1 for checkout in checkouts if parse_date_for_sort(checkout.get("created_at")).date() == today),
         "recovered": sum(1 for checkout in checkouts if checkout.get("completed_at")),
         "open": sum(1 for checkout in checkouts if not checkout.get("completed_at")),
@@ -738,7 +738,7 @@ def get_abandoned_summary_safe():
         return asyncio.run(build_abandoned_checkouts_summary())
     except Exception as error:
         print(f"Could not fetch abandoned checkouts: {error}")
-        return {"last_7_days": 0, "today": 0, "recovered": 0, "open": 0, "viewed": 0, "not_viewed": 0, "value": 0.0, "error": str(error)}
+        return {"last_30_days": 0, "today": 0, "recovered": 0, "open": 0, "viewed": 0, "not_viewed": 0, "value": 0.0, "error": str(error)}
 
 @abandoned_bp.route("/abandoned")
 def abandoned_orders():
@@ -748,7 +748,7 @@ def abandoned_orders():
     except Exception as fetch_error:
         print(f"Could not build abandoned checkouts page: {fetch_error}")
         abandoned_checkouts = []
-        summary = {"last_7_days": 0, "today": 0, "recovered": 0, "open": 0, "viewed": 0, "not_viewed": 0, "value": 0.0}
+        summary = {"last_30_days": 0, "today": 0, "recovered": 0, "open": 0, "viewed": 0, "not_viewed": 0, "value": 0.0}
         error = str(fetch_error)
     return render_template("abandoned.html", abandoned_checkouts=abandoned_checkouts, summary=summary, error=error)
 

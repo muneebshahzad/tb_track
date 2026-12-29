@@ -232,8 +232,8 @@
 
     <div class="metric-row">
       <div class="metric-card">
-        <div class="metric-label">Abandoned last 7 days</div>
-        <div class="metric-value gold">{{ summary.last_7_days|format_number }}</div>
+        <div class="metric-label">Abandoned last 30 days</div>
+        <div class="metric-value gold">{{ summary.last_30_days|format_number }}</div>
       </div>
       <div class="metric-card">
         <div class="metric-label">Abandoned today</div>
@@ -375,7 +375,7 @@
         </div>
       </div>
       {% else %}
-      <div class="empty-state">No abandoned Shopify checkouts found in the last 7 days.</div>
+      <div class="empty-state">No abandoned Shopify checkouts found in the last 30 days.</div>
       {% endfor %}
     </div>
   </div>

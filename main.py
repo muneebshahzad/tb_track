@@ -4506,7 +4506,19 @@ def employee_portal():
 def employee_portal_orders():
     if not employee_portal_is_authenticated():
         return redirect(url_for('employee_portal', next='/employee_portal/orders'))
-    return render_template('orders.html', all_orders=build_pending_orders_mobile_data(), employee_portal_mode=True)
+    orders = [
+        without_customer_contact(order) for order in build_pending_orders_mobile_data()
+    ]
+    return render_template('orders.html', all_orders=orders, employee_portal_mode=True)
+
+
+def without_customer_contact(data):
+    if data is None:
+        return None
+    return {
+        key: value for key, value in data.items()
+        if key not in {'customer_phone', 'customer_address'}
+    }
 
 
 @app.route('/employee_portal/products')
@@ -4529,7 +4541,7 @@ def employee_portal_create_order():
             'draft_order_id': result.get('draft_order_id'),
             'order_id': result.get('order_id'),
             'order_name': result.get('order_name'),
-            'invoice': result.get('invoice'),
+            'invoice': without_customer_contact(result.get('invoice')),
         })
     except Exception as e:
         print(f"Employee order create failed: {e}")

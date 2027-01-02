@@ -197,7 +197,12 @@ def _date(value):
     try:
         return datetime.fromisoformat(raw.replace("Z", "+00:00")).isoformat(timespec="seconds")
     except ValueError:
-        return raw
+        for date_format in ("%d-%m-%Y %I:%M %p", "%d-%m-%Y %H:%M:%S", "%d-%m-%Y"):
+            try:
+                return datetime.strptime(raw, date_format).isoformat(timespec="seconds")
+            except ValueError:
+                continue
+    return raw
 
 
 async def fetch_payment_records(session, force=False):

@@ -618,7 +618,7 @@ async def fetch_tracking_data_bulk(session, tracking_numbers):
     ssl_context.verify_mode = ssl.CERT_NONE
 
     try:
-        async with session.get(url, ssl=ssl_context) as response:
+        async with session.get(url, ssl=ssl_context, timeout=aiohttp.ClientTimeout(total=10)) as response:
             data = await response.json()
 
         result = {}
@@ -1210,10 +1210,11 @@ async def getShopifyOrders(force_status=None):
     async with aiohttp.ClientSession() as session:
         chunks = [all_tracking_numbers[i:i+50] for i in range(0, len(all_tracking_numbers), 50)]
         print(f"Fetching tracking data in {len(chunks)} bulk API calls...")
-        for idx, chunk in enumerate(chunks):
-            batch_result = await fetch_tracking_data_bulk(session, chunk)
-            tracking_cache.update(batch_result)
-            print(f"  Bulk call {idx+1}/{len(chunks)} — got {len(batch_result)} results")
+        async def load_leopards_batches():
+            for chunk in chunks:
+                tracking_cache.update(await fetch_tracking_data_bulk(session, chunk))
+
+        leopards_task = asyncio.create_task(load_leopards_batches())
         if digidokaan_tracking_numbers:
             snapshots = await asyncio.gather(*(
                 fetch_digidokaan_tracking_snapshot(session, cn) for cn in digidokaan_tracking_numbers
@@ -1221,6 +1222,7 @@ async def getShopifyOrders(force_status=None):
             for cn, snapshot in zip(digidokaan_tracking_numbers, snapshots):
                 if isinstance(snapshot, dict) and snapshot.get('status'):
                     tracking_cache[cn] = {'_digidokaan_status': snapshot['status']}
+        await leopards_task
 
     print(f"Tracking cache built: {len(tracking_cache)} CNs resolved.")
 
@@ -1228,7 +1230,6 @@ async def getShopifyOrders(force_status=None):
 
     async def process_with_semaphore(order):
         async with semaphore:
-            await asyncio.sleep(0.5)
             return await process_order(order, tracking_cache)
 
     tasks   = [process_with_semaphore(o) for o in all_orders]
@@ -1372,8 +1373,8 @@ def refresh_data():
     global order_details, daraz_orders
     try:
         refreshed_orders = asyncio.run(getShopifyOrders())
-        refresh_daraz_cache_if_needed(force=True)
         refreshed_count = replace_shopify_order_cache(refreshed_orders, source='Manual refresh')
+        refresh_daraz_cache_if_needed(force=True)
         return jsonify({'message': 'Data refreshed successfully', 'count': refreshed_count, 'daraz_count': len(daraz_orders)})
     except Exception as e:
         print(f"Error refreshing data: {e}")
